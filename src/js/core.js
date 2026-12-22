@@ -432,7 +432,89 @@ const STATIC = {};
 let progress = store.get(PKEY, {});
 let BENCH_INDEX = [];
 let heroCleanup = null;
+let waCleanup = null;
 let prevRouteKey = null;
+
+const DAA_CHAT = [
+  ["me", "Hey SAC, Master theorem and DP tables are stressing me out."],
+  ["sac", "We have got you. All 25 DAA topics are broken down step by step."],
+  ["me", "Even AVL rotations and Matrix Chain Multiplication?"],
+  ["sac", "Especially those. Type your own keys or dimensions and trace every step live."],
+  ["me", "Can I test myself before the KTU exam too?"],
+  ["sac", "Yes — 40 flashcards, 84 MCQs, and a 60-mark Model Paper with marking schemes."],
+  ["me", "And is all of this free?"],
+  ["sac", "Always. Made by CET students, for students."]
+];
+
+function startAboutChat() {
+  const root = $("#about-wa");
+  if (!root || waCleanup) return;
+  const box = $("[data-wa-b]", root), st = $("[data-wa-st]", root);
+  if (!box || !st) return;
+  const T = [];
+  let dead = false, running = false;
+  const later = (fn, ms) => { const id = setTimeout(() => { if (!dead && root.isConnected) fn(); }, ms); T.push(id); };
+  const time = i => {
+    const t = new Date(2026, 0, 1, 9, 41 + i);
+    return t.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }).toLowerCase();
+  };
+  const bubble = (who, txt, i) => {
+    const b = document.createElement("div");
+    b.className = "wa-m " + who;
+    b.innerHTML = `<span>${esc(txt)}</span><i>${time(i)}${who === "me" ? '<svg width="16" height="11" viewBox="0 0 16 11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m1 6 3 3 6-8"/><path d="m6 6 3 3 6-8"/></svg>' : ""}</i>`;
+    box.appendChild(b);
+    box.scrollTop = box.scrollHeight;
+    return b;
+  };
+  const typing = () => {
+    const t = document.createElement("div");
+    t.className = "wa-m sac wa-typing";
+    t.innerHTML = "<span><b></b><b></b><b></b></span>";
+    box.appendChild(t);
+    box.scrollTop = box.scrollHeight;
+    return t;
+  };
+  if (RM) {
+    box.innerHTML = "";
+    DAA_CHAT.forEach(([w, t], i) => bubble(w, t, i));
+    $$(".wa-m.me i", box).forEach(x => x.classList.add("read"));
+    waCleanup = () => { dead = true; };
+    return;
+  }
+  const play = () => {
+    if (running || dead) return;
+    running = true;
+    box.innerHTML = "";
+    let t = 400;
+    DAA_CHAT.forEach(([w, txt], i) => {
+      if (w === "sac") {
+        later(() => { st.textContent = "typing…"; }, t);
+        const k = [];
+        later(() => k.push(typing()), t);
+        t += 850 + txt.length * 14;
+        later(() => {
+          k.forEach(x => x.remove());
+          st.textContent = "online";
+          bubble("sac", txt, i);
+          const last = $$(".wa-m.me i", box).pop();
+          if (last) last.classList.add("read");
+        }, t);
+        t += 650;
+      } else {
+        t += 450;
+        later(() => bubble("me", txt, i), t);
+        t += 850;
+      }
+    });
+    later(() => {
+      running = false;
+      box.classList.add("fade");
+      later(() => { box.classList.remove("fade"); if (!dead) play(); }, 550);
+    }, t + 3000);
+  };
+  play();
+  waCleanup = () => { dead = true; T.forEach(clearTimeout); T.length = 0; running = false; box.innerHTML = ""; };
+}
 
 function topics() { return $$(".topic").filter(t => t.dataset.mod && t.dataset.mod !== "0"); }
 
@@ -899,6 +981,8 @@ function applyRoute(rawHash) {
       crumb.innerHTML = `<a href="#home">PCCST502</a><span class="sep">/</span><span class="cur">Interactive Benches</span>`;
     } else if (target.id === "flashcards") {
       crumb.innerHTML = `<a href="#home">PCCST502</a><span class="sep">/</span><span class="cur">Flashcards</span>`;
+    } else if (target.id === "about") {
+      crumb.innerHTML = `<a href="#home">PCCST502</a><span class="sep">/</span><span class="cur">About</span>`;
     } else if (target.dataset.mod && DAA_MODS[target.dataset.mod]) {
       crumb.innerHTML = `<a href="#home">PCCST502</a><span class="sep">/</span><span>Module ${target.dataset.mod} · ${esc(DAA_MODS[target.dataset.mod].short)}</span><span class="sep">/</span><span class="cur">${esc(target.dataset.title || "")}</span>`;
       const grp = $(`.rail-mod-group[data-mod="${target.dataset.mod}"]`);
@@ -931,6 +1015,9 @@ function applyRoute(rawHash) {
     heroCleanup();
     heroCleanup = null;
   }
+
+  if (target.id === "about") startAboutChat();
+  else if (waCleanup) { waCleanup(); waCleanup = null; }
 
   setupReveals(target);
   document.title = (target.dataset.title && !isHome ? target.dataset.title + " · " : "") + "DAA · SAC LEARN";
@@ -1106,7 +1193,8 @@ function wireSearch() {
       { title: "All 28 Interactive Benches", hash: "#benches", meta: "Practice", icon: "cpu" },
       { title: "Revision Flashcards (40)", hash: "#flashcards", meta: "Recall", icon: "layers" },
       { title: "Complexity Cheat Sheet", hash: "#cheatsheet", meta: "Reference", icon: "table" },
-      { title: "Mock Exam & MQP", hash: "#mock-test", meta: "Exam", icon: "cap" }
+      { title: "Mock Exam & MQP", hash: "#mock-test", meta: "Exam", icon: "cap" },
+      { title: "About SAC LEARN", hash: "#about", meta: "Team & Info", icon: "info" }
     ];
     topics().forEach(t => out.push({ title: t.dataset.title || "", hash: `#${t.id}`, meta: `Module ${t.dataset.mod}`, icon: "book" }));
     BENCH_INDEX.forEach(b => out.push({ title: b.title, hash: `#${b.topicId}~${b.id}`, meta: `Bench · M${b.mod}`, icon: "terminal" }));
