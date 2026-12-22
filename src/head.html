@@ -1,16 +1,23 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="color-scheme" content="light dark">
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f0f7ff">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f172a">
-<title>DAA Visual Guide</title>
+<meta name="theme-color" content="#fbfaf7">
+<title>Design &amp; Analysis of Algorithms · SAC LEARN</title>
+<meta name="description" content="Interactive visual monograph for KTU PCCST502 Design and Analysis of Algorithms: 25 syllabus topics, 28 custom-input steppers, flashcards, complexity cheat sheet, and model exam.">
+<link rel="icon" href="assets/favicon.png">
 <script>
   if (location.pathname.startsWith('/courses/daa')) {
     var b = document.createElement('base');
     b.href = '/courses/daa/';
     document.head.appendChild(b);
   }
+  try {
+    var t = localStorage.getItem('sacdaa:theme');
+    var theme = t === 'dark' || t === 'light' ? t : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    document.documentElement.dataset.theme = theme;
+    var mc = document.querySelector('meta[name="theme-color"]');
+    if (mc) mc.content = theme === 'dark' ? '#080e0d' : '#fbfaf7';
+  } catch (e) {}
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..600;1,9..144,400..500&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">

@@ -1,5 +1,4 @@
 "use strict";
-/* ================= helpers ================= */
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -9,17 +8,31 @@ const r2 = x => Math.round(x * 100) / 100;
 let _uid = 0;
 const uid = p => p + "_" + (++_uid);
 const clone = o => JSON.parse(JSON.stringify(o));
+const RM = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const natCmp = (a, b) => {
   const na = Number(a), nb = Number(b);
   if (!isNaN(na) && !isNaN(nb) && String(a).trim() !== "" && String(b).trim() !== "") return na - nb;
   return String(a).localeCompare(String(b), undefined, { numeric: true });
 };
+
+const PKEY = "daa-guide-progress-v1";
+const FKEY = "sacdaa:fc";
+const TKEY = "sacdaa:theme";
+
 const store = {
   get(k, d) {
     try {
       const p = new URLSearchParams(window.location.search);
       if (p.has("sync")) {
         const decoded = JSON.parse(decodeURIComponent(escape(atob(p.get("sync")))));
+        if (decoded && typeof decoded === "object" && "topics" in decoded) {
+          localStorage.setItem(k, JSON.stringify(decoded.topics || {}));
+          if (Array.isArray(decoded.fc)) localStorage.setItem(FKEY, JSON.stringify(decoded.fc));
+          const url = new URL(window.location.href);
+          url.searchParams.delete("sync");
+          window.history.replaceState({}, "", url.pathname + url.hash);
+          return decoded.topics || d;
+        }
         localStorage.setItem(k, JSON.stringify(decoded));
         const url = new URL(window.location.href);
         url.searchParams.delete("sync");
@@ -42,13 +55,14 @@ const store = {
     } catch {}
   },
   exportSyncUrl(k) {
-    const raw = localStorage.getItem(k) || "{}";
-    const enc = btoa(unescape(encodeURIComponent(raw)));
+    const payload = { topics: JSON.parse(localStorage.getItem(k) || "{}"), fc: JSON.parse(localStorage.getItem(FKEY) || "[]") };
+    const enc = btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
     const url = new URL(window.location.href);
     url.searchParams.set("sync", enc);
     return url.toString();
   }
 };
+
 function parseNums(s) {
   return String(s).split(/[\s,;]+/).filter(x => x !== "").map(x => {
     const v = Number(x);
@@ -58,37 +72,78 @@ function parseNums(s) {
 }
 function parseList(s) { return String(s).split(/[\s,;]+/).filter(x => x !== ""); }
 
-/* ================= step player ================= */
+function hydrateIcons(root = document) {
+  $$("[data-ico]", root).forEach(el => {
+    const sz = Number(el.dataset.sz) || 18;
+    el.innerHTML = ic(el.dataset.ico, sz);
+  });
+}
+
+function toast(msg) {
+  const el = $("#toast");
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add("on");
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove("on"), 2200);
+}
+
+function applyTheme(t, announce = false) {
+  const theme = t === "dark" ? "dark" : "light";
+  document.documentElement.dataset.theme = theme;
+  try { localStorage.setItem(TKEY, theme); } catch {}
+  $$('meta[name="theme-color"]').forEach(m => { m.content = theme === "dark" ? "#080e0d" : "#fbfaf7"; });
+  $$("[data-theme-btn]").forEach(b => {
+    b.innerHTML = ic(theme === "dark" ? "sun" : "moon", 17);
+    b.setAttribute("aria-label", theme === "dark" ? "Switch to light mode" : "Switch to dark mode");
+    b.setAttribute("title", theme === "dark" ? "Switch to light mode" : "Switch to dark mode");
+  });
+  window.dispatchEvent(new Event("themechange"));
+  if (announce) toast(theme === "dark" ? "Obsidian dark theme" : "Warm paper light theme");
+}
+
+function wireTheme() {
+  const cur = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  applyTheme(cur, false);
+  $$("[data-theme-btn]").forEach(b => {
+    b.addEventListener("click", () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark", true));
+  });
+}
+
 function makePlayer(host, render, onBeforeAction) {
   host.classList.add("player");
   host.innerHTML = `<div class="stage"></div><div class="cap" aria-live="polite"></div>
   <div class="ctrl">
-    <button class="btn" data-a="first" title="First step">⏮</button>
-    <button class="btn" data-a="prev">◀ Back</button>
+    <button class="btn sm" data-a="first" title="First step" aria-label="First step">${ic("skipBack", 14)}</button>
+    <button class="btn sm" data-a="prev">${ic("chevLeft", 14)} Back</button>
     <span class="cnt"></span>
-    <button class="btn pri" data-a="next">Next ▶</button>
-    <button class="btn" data-a="last" title="Last step">⏭</button>
-    <button class="btn" data-a="play">Play</button>
+    <button class="btn sm pri" data-a="next">Next ${ic("chevRight", 14)}</button>
+    <button class="btn sm" data-a="last" title="Last step" aria-label="Last step">${ic("skipFwd", 14)}</button>
+    <button class="btn sm" data-a="play">${ic("play", 14)} Play</button>
     <input type="range" min="0" max="0" value="0" aria-label="Jump to step">
-    <button class="btn btn-challenge" data-a="challenge" title="Active recall mode: predict before seeing">💡 Challenge</button>
+    <button class="btn sm btn-challenge" data-a="challenge" title="Active recall mode: predict before seeing">${ic("bulb", 14)} Challenge</button>
   </div>`;
   const stage = $(".stage", host), cap = $(".cap", host), cnt = $(".cnt", host), rng = $("input[type=range]", host);
   const bPlay = $('[data-a="play"]', host);
   let frames = [], i = 0, timer = null, challenge = false;
-  function stop() { if (timer) { clearInterval(timer); timer = null; bPlay.textContent = "Play"; } }
+  function stop() {
+    if (timer) { clearInterval(timer); timer = null; }
+    bPlay.innerHTML = `${ic("play", 14)} Play`;
+  }
   function show() {
     const f = frames[i];
     if (!f) { stage.innerHTML = ""; cap.innerHTML = ""; cnt.textContent = "–"; return; }
     try { stage.innerHTML = render(f, i, frames); } catch (e) { stage.innerHTML = `<p class="err">${esc(e.message)}</p>`; console.error(e); }
     if (challenge && i > 0 && f.msg) {
-      cap.innerHTML = `<div class="cap-challenge"><span>✏️ <b>Predict:</b> Work out step ${i + 1} on paper first.</span><button class="btn pri reveal-step-btn" type="button">Reveal</button></div>`;
+      cap.innerHTML = `<div class="cap-challenge"><span>${ic("bulb", 15)} <b>Predict:</b> Work out step ${i + 1} on paper first.</span><button class="btn sm pri reveal-step-btn" type="button">Reveal</button></div>`;
       const rev = cap.querySelector(".reveal-step-btn");
       if (rev) rev.addEventListener("click", () => { cap.innerHTML = f.msg || ""; });
     } else {
       cap.innerHTML = f.msg || "";
     }
     cnt.textContent = `Step ${i + 1} / ${frames.length}`;
-    rng.max = frames.length - 1; rng.value = i;
+    rng.max = Math.max(0, frames.length - 1);
+    rng.value = i;
     $('[data-a="prev"]', host).disabled = $('[data-a="first"]', host).disabled = i === 0;
     $('[data-a="next"]', host).disabled = $('[data-a="last"]', host).disabled = i === frames.length - 1;
   }
@@ -105,7 +160,8 @@ function makePlayer(host, render, onBeforeAction) {
     if (a === "play") {
       if (timer) { stop(); return; }
       if (i >= frames.length - 1) i = 0;
-      bPlay.textContent = "Pause"; show();
+      bPlay.innerHTML = `${ic("pause", 14)} Pause`;
+      show();
       timer = setInterval(() => { if (i >= frames.length - 1) { stop(); return; } i++; show(); }, 1300);
       return;
     }
@@ -130,10 +186,10 @@ function initWidget(el) {
     fb.type = "button";
     fb.className = "bench-focus-btn";
     fb.title = "Fullscreen focus mode (Esc to exit)";
-    fb.textContent = "⛶ Focus";
+    fb.innerHTML = `${ic("max", 13)} Focus`;
     fb.addEventListener("click", () => {
       const active = el.classList.toggle("focus-mode");
-      fb.textContent = active ? "✕ Exit" : "⛶ Focus";
+      fb.innerHTML = active ? `${ic("min", 13)} Exit` : `${ic("max", 13)} Focus`;
       document.body.style.overflow = active ? "hidden" : "";
     });
     top.appendChild(fb);
@@ -181,13 +237,12 @@ document.addEventListener("keydown", e => {
     if (f) {
       f.classList.remove("focus-mode");
       const btn = f.querySelector(".bench-focus-btn");
-      if (btn) btn.textContent = "⛶ Focus";
+      if (btn) btn.innerHTML = `${ic("max", 13)} Focus`;
       document.body.style.overflow = "";
     }
   }
 });
 
-/* ================= SVG: graphs ================= */
 const MK_KINDS = ["", "hi", "ok", "bad", "tree", "back", "fwd", "cross", "ink"];
 function svgDefs(id) {
   return `<defs>${MK_KINDS.map(k => `<marker id="${id}-${k || "d"}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk ${k}" d="M0,0 L10,5 L0,10 z"/></marker>`).join("")}</defs>`;
@@ -201,7 +256,6 @@ function circleLayout(ids, cx = 200, cy = 170, R = null) {
   });
   return pos;
 }
-/* g = {nodes:[{id,x,y,cls,sub,label,subHot}], edges:[{u,v,w,cls,label}], directed, r} */
 function drawGraph(g, opt = {}) {
   const R = g.r || 17, id = uid("g");
   const P = {}; g.nodes.forEach(n => P[n.id] = n);
@@ -216,7 +270,7 @@ function drawGraph(g, opt = {}) {
     const a = P[e.u], b = P[e.v]; if (!a || !b) continue;
     const cls = e.cls || "";
     const mk = g.directed ? ` marker-end="url(#${id}-${MK_KINDS.includes(cls) && cls ? cls : "d"})"` : "";
-    if (e.u === e.v) { // self loop
+    if (e.u === e.v) {
       out += `<path class="e ${cls}" d="M${a.x - 8},${a.y - R + 2} C${a.x - 30},${a.y - R - 40} ${a.x + 30},${a.y - R - 40} ${a.x + 8},${a.y - R + 2}"${mk}/>`;
       if (e.w !== undefined || e.label) labels += wlabel(a.x, a.y - R - 34, e.label ?? fmt(e.w));
       continue;
@@ -251,8 +305,6 @@ function wlabel(x, y, t) {
   const s = String(t), w = 8 * s.length + 8;
   return `<rect class="wtbg" x="${x - w / 2}" y="${y - 10}" width="${w}" height="18" rx="4"/><text class="wt" x="${x}" y="${y + 4}" text-anchor="middle">${esc(s)}</text>`;
 }
-
-/* Graph text: one edge per line "u v [w]"; a line with a single token adds an isolated vertex. */
 function parseGraph(text, { directed = false, weighted = false } = {}) {
   const nodes = [], seen = new Set(), edges = [], keys = new Set();
   const addN = x => { if (!seen.has(x)) { seen.add(x); nodes.push(x); } };
@@ -286,7 +338,6 @@ function positionsFor(G, preset) {
   if (preset && G.nodes.every(n => preset[n])) return preset;
   return circleLayout([...G.nodes].sort(natCmp));
 }
-/* Build a drawable graph from G, positions and per-step class maps */
 function viewGraph(G, pos, { ncls = {}, nsub = {}, ecls = () => "", directed = G.directed, hot = {} } = {}) {
   return {
     directed,
@@ -296,11 +347,8 @@ function viewGraph(G, pos, { ncls = {}, nsub = {}, ecls = () => "", directed = G
 }
 const ekey = (u, v, directed) => directed ? u + "|" + v : [u, v].sort().join("|");
 
-/* ================= SVG: trees ================= */
-/* Generic tidy layout. node = {label, children, cls, w, note}. Returns svg. */
 function layoutTree(roots, { nodeW = n => n.w || 34, gap = 14, levelH = 64 } = {}) {
-  const next = [];
-  const all = [];
+  const next = [], all = [];
   function shift(n, dx) { n.x += dx; (n.children || []).forEach(c => shift(c, dx)); }
   function bump(n) { const d = n.depth; next[d] = Math.max(next[d] ?? -Infinity, n.x + n.w / 2 + gap); (n.children || []).forEach(bump); }
   function rec(n, d) {
@@ -319,7 +367,6 @@ function layoutTree(roots, { nodeW = n => n.w || 34, gap = 14, levelH = 64 } = {
   all.forEach(n => n.y = n.depth * levelH);
   return all;
 }
-/* draw a forest of circle nodes (or boxes when n.box) */
 function drawTree(roots, opt = {}) {
   const R = opt.r || 17;
   const all = layoutTree(roots, { nodeW: opt.nodeW || (n => n.box ? n.box : 2 * R + 6), gap: opt.gap ?? 14, levelH: opt.levelH || 64 });
@@ -348,7 +395,6 @@ function drawTree(roots, opt = {}) {
   }
   return s + `</svg>`;
 }
-/* Binary tree laid out by in-order rank. node = {k, l, r, cls, note, noteHot} */
 function drawBinTree(root, opt = {}) {
   if (!root) return `<p class="faint" style="padding:10px">(empty tree)</p>`;
   const R = opt.r || 18, dx = opt.dx || 44, dy = opt.dy || 62;
@@ -365,9 +411,6 @@ function drawBinTree(root, opt = {}) {
   }
   return s + `</svg>`;
 }
-
-/* ================= HTML tables ================= */
-/* rows: array of arrays of cells; a cell may be {v, c} for class */
 function table(head, rows, { cls = "num", rowHead = null } = {}) {
   const cell = (x, tag = "td") => {
     if (x && typeof x === "object" && "v" in x) return `<${tag} class="${x.c || ""}">${x.raw ? x.v : esc(fmt(x.v))}</${tag}>`;
@@ -385,92 +428,479 @@ function matrixHTML(M, labels, { hl = () => "" } = {}) {
   return table(["", ...labels], M.map((row, i) => row.map((v, j) => ({ v, c: hl(i, j) }))), { rowHead: labels });
 }
 
-const PKEY = "daa-guide-progress-v1";
+const STATIC = {};
 let progress = store.get(PKEY, {});
+let BENCH_INDEX = [];
+let heroCleanup = null;
+let prevRouteKey = null;
+
 function topics() { return $$(".topic").filter(t => t.dataset.mod && t.dataset.mod !== "0"); }
-function setDone(id, val) {
-  progress[id] = !!val; store.set(PKEY, progress); paintProgress();
+
+function setDone(id, val, silent = false) {
+  progress[id] = !!val;
+  store.set(PKEY, progress);
+  paintProgress();
+  if (!silent) toast(val ? "Topic marked as done" : "Topic marked incomplete");
 }
+
 function paintProgress() {
-  const ts = topics(); const n = ts.length; const d = ts.filter(t => progress[t.id]).length;
+  const ts = topics(), n = ts.length, d = ts.filter(t => progress[t.id]).length;
   $$("[data-tick]").forEach(el => el.classList.toggle("done", !!progress[el.dataset.tick]));
-  $$(".prog-bar i").forEach(i => i.style.width = (n ? 100 * d / n : 0) + "%");
-  $$(".prog-text").forEach(el => el.textContent = `${d} of ${n} topics done`);
+  $$(".prog-bar i").forEach(i => { if (i.id !== "fc-prog-bar") i.style.width = (n ? (100 * d) / n : 0) + "%"; });
+  $$(".prog-text").forEach(el => el.textContent = `${d} / ${n}`);
   for (const m of ["1", "2", "3", "4"]) {
     const mt = ts.filter(t => t.dataset.mod === m);
     const cnt = mt.filter(t => progress[t.id]).length;
+    const pct = mt.length ? Math.round((100 * cnt) / mt.length) : 0;
     $$(`.mprog[data-mod="${m}"], .rail-mod-prog[data-mod="${m}"]`).forEach(el => el.textContent = `${cnt}/${mt.length}`);
+    $$(`.mod-prog-bar[data-mod="${m}"]`).forEach(el => el.style.width = pct + "%");
+    $$(`.mod-pct[data-mod="${m}"]`).forEach(el => el.textContent = `${pct}% done`);
   }
   $$(".done-btn").forEach(b => {
-    const id = b.dataset.id; b.classList.toggle("isdone", !!progress[id]);
-    b.textContent = progress[id] ? "✓ Marked as done" : "Mark this topic as done";
+    const id = b.dataset.id, done = !!progress[id];
+    b.classList.toggle("isdone", done);
+    b.innerHTML = done ? `${ic("check", 14)} Done` : "Mark as done";
   });
 }
+
+function organizeTopics() {
+  const ts = topics();
+  BENCH_INDEX = [];
+  ts.forEach((t, k) => {
+    const mod = t.dataset.mod;
+    const hdr = $("header", t);
+    const quizSec = $("section.quiz", t);
+    const benches = $$(".bench", t);
+    const mcqs = quizSec ? $$(".mcq", quizSec) : [];
+    const h2Count = $$("h2", t).filter(h => !h.closest(".quiz")).length;
+
+    benches.forEach(b => {
+      const bt = $("h3", b);
+      BENCH_INDEX.push({
+        id: b.id,
+        topicId: t.id,
+        topicTitle: t.dataset.title || "",
+        mod,
+        title: bt ? bt.textContent.trim() : b.id,
+        tag: DAA_BENCH_META[b.id] || `Module ${mod}`
+      });
+    });
+
+    const kp = DAA_KEYPOINTS[t.id] || [];
+    const learnPane = document.createElement("div");
+    learnPane.className = "t-pane";
+    learnPane.dataset.pane = "learn";
+
+    if (kp.length) {
+      const box = document.createElement("div");
+      box.className = "takeaways";
+      box.innerHTML = `<h3>${ic("bulb", 17)} Key points</h3><ul>${kp.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`;
+      learnPane.appendChild(box);
+    }
+
+    const practicePane = document.createElement("div");
+    practicePane.className = "t-pane";
+    practicePane.dataset.pane = "practice";
+    practicePane.hidden = true;
+
+    const quizPane = document.createElement("div");
+    quizPane.className = "t-pane";
+    quizPane.dataset.pane = "quiz";
+    quizPane.hidden = true;
+
+    const nodes = [...t.childNodes];
+    nodes.forEach(node => {
+      if (node === hdr) return;
+      if (node === quizSec) {
+        quizPane.appendChild(node);
+        return;
+      }
+      if (node.nodeType === 1 && node.classList.contains("bench")) {
+        practicePane.appendChild(node);
+        return;
+      }
+      learnPane.appendChild(node);
+    });
+
+    if (benches.length) {
+      const intro = document.createElement("p");
+      intro.className = "pane-note";
+      intro.textContent = "Test your own inputs step by step. Toggle Challenge mode to predict each step on paper before revealing the trace, or open Focus mode for full-screen stepping.";
+      practicePane.prepend(intro);
+
+      const cta = document.createElement("div");
+      cta.className = "practice-cta-bar";
+      cta.innerHTML = `<div><b>Ready to trace it yourself?</b><small>This topic has ${benches.length} interactive ${benches.length === 1 ? "bench" : "benches"} waiting in the Practice tab.</small></div><button type="button" class="btn pri sm" data-goto-tab="practice">${ic("cpu", 14)} Open Practice ${ic("right", 14)}</button>`;
+      learnPane.appendChild(cta);
+    } else {
+      practicePane.innerHTML = `<p class="pane-note">This topic is conceptual and proof-focused, so there is no separate stepper bench here. Review the diagrams in Learn or test yourself in Quick check.</p><button type="button" class="btn sm" data-goto-tab="quiz">${ic("checks", 14)} Go to Quick check</button>`;
+    }
+
+    if (!mcqs.length) {
+      quizPane.innerHTML = `<p class="pane-note">No quick-check questions for this topic.</p>`;
+    }
+
+    if (hdr) {
+      hdr.classList.add("topic-hero");
+      const meta = document.createElement("div");
+      meta.className = "topic-chips";
+      meta.innerHTML = `<span class="chip">Module ${mod}</span><span class="chip ghost">${benches.length} ${benches.length === 1 ? "bench" : "benches"}</span><span class="chip ghost">${mcqs.length} MCQs</span>`;
+      hdr.appendChild(meta);
+      if (!$(".eyebrow", hdr)) {
+        hdr.insertAdjacentHTML("afterbegin", `<span class="eyebrow">Module ${mod} · Topic ${k + 1} of ${ts.length}</span>`);
+      }
+    }
+
+    const tabs = document.createElement("div");
+    tabs.className = "tabs";
+    tabs.setAttribute("role", "tablist");
+    tabs.innerHTML = `<button type="button" class="tab on" role="tab" aria-selected="true" data-tab="learn">${ic("book", 15)} Learn <span class="ct">${Math.max(1, h2Count)}</span></button><button type="button" class="tab" role="tab" aria-selected="false" data-tab="practice">${ic("cpu", 15)} Practice <span class="ct">${benches.length}</span></button><button type="button" class="tab" role="tab" aria-selected="false" data-tab="quiz">${ic("checks", 15)} Quick check <span class="ct">${mcqs.length}</span></button><span class="tabs-spacer"></span><button type="button" class="btn sm done-btn" data-id="${t.id}">Mark as done</button>`;
+
+    const jumpWrap = document.createElement("div");
+    jumpWrap.className = "mobile-jump";
+    jumpWrap.innerHTML = `<select aria-label="Jump to a topic" data-mjump></select>`;
+
+    t.prepend(jumpWrap);
+    if (hdr) {
+      hdr.insertAdjacentElement("afterend", tabs);
+      tabs.insertAdjacentElement("afterend", learnPane);
+    } else {
+      t.append(tabs, learnPane);
+    }
+    learnPane.insertAdjacentElement("afterend", practicePane);
+    practicePane.insertAdjacentElement("afterend", quizPane);
+
+    const prev = ts[k - 1], next = ts[k + 1];
+    const f = document.createElement("div");
+    f.className = "topic-foot";
+    f.innerHTML = `${prev ? `<a class="btn" href="#${prev.id}">${ic("left", 15)} ${esc(prev.dataset.title)}</a>` : `<a class="btn" href="#home">${ic("left", 15)} Overview</a>`}<span class="sp"></span><button type="button" class="btn done-btn" data-id="${t.id}"></button>${next ? `<a class="btn pri" href="#${next.id}">${esc(next.dataset.title)} ${ic("right", 15)}</a>` : `<a class="btn pri" href="#benches">All benches ${ic("right", 15)}</a>`}`;
+    t.appendChild(f);
+
+    const setTab = name => {
+      $$("[data-tab]", tabs).forEach(b => {
+        const on = b.dataset.tab === name;
+        b.classList.toggle("on", on);
+        b.setAttribute("aria-selected", on ? "true" : "false");
+      });
+      [learnPane, practicePane, quizPane].forEach(p => { p.hidden = p.dataset.pane !== name; });
+      if (name === "practice") $$(".bench", practicePane).forEach(initWidget);
+    };
+    t._setTab = setTab;
+    tabs.addEventListener("click", e => {
+      const b = e.target.closest("[data-tab]");
+      if (b) setTab(b.dataset.tab);
+    });
+    t.addEventListener("click", e => {
+      const gt = e.target.closest("[data-goto-tab]");
+      if (gt) { setTab(gt.dataset.gotoTab); tabs.scrollIntoView({ behavior: "smooth", block: "start" }); }
+    });
+  });
+
+  const optHtml = ["1", "2", "3", "4"].map(m => {
+    const mt = ts.filter(x => x.dataset.mod === m);
+    return `<optgroup label="Module ${m} · ${esc(DAA_MODS[m].title)}">${mt.map(x => `<option value="${x.id}">${esc(x.dataset.title)}</option>`).join("")}</optgroup>`;
+  }).join("");
+  $$("[data-mjump]").forEach(sel => {
+    sel.innerHTML = optHtml;
+    const owner = sel.closest(".topic");
+    if (owner) sel.value = owner.id;
+    sel.addEventListener("change", () => { location.hash = "#" + sel.value; });
+  });
+}
+
 function buildNav() {
   const ts = topics();
-  const mods = {
-    1: "Basics, Analysis & AVL",
-    2: "Disjoint Sets, Graphs, D&C",
-    3: "Greedy, DP, Backtracking",
-    4: "B&B, Complexity, Randomized"
-  };
-  let rail = "", home = "";
+  let rail = "", home = "", pop = "";
   for (const m of ["1", "2", "3", "4"]) {
     const mt = ts.filter(t => t.dataset.mod === m);
     const items = mt.map(t => `<li><a href="#${t.id}" data-nav="${t.id}"><span class="tick" data-tick="${t.id}"></span><span>${esc(t.dataset.title)}</span></a></li>`).join("");
     rail += `<div class="rail-mod-group open" data-mod="${m}">
-      <button class="rail-mod-header" type="button">
-        <span class="rail-mod-chevron">›</span>
+      <button class="rail-mod-header" type="button" aria-expanded="true">
         <span class="rail-mod-num">${m}</span>
-        <span class="rail-mod-title">${esc(mods[m])}</span>
+        <span class="rail-mod-title">${esc(DAA_MODS[m].short)}</span>
         <span class="rail-mod-prog" data-mod="${m}">0/${mt.length}</span>
+        <span class="rail-mod-chevron">${ic("down", 13)}</span>
       </button>
       <ul class="rail-mod-topics">${items}</ul>
     </div>`;
-    home += `<div class="mod"><span class="eyebrow">Module ${m}</span> <span class="mprog" data-mod="${m}"></span><h3>${esc(mods[m])}</h3><ol>${mt.map(t => `<li><a href="#${t.id}"><span class="tick" data-tick="${t.id}"></span>${esc(t.dataset.title)}</a></li>`).join("")}</ol></div>`;
+    home += `<article class="mod" data-reveal="${(Number(m) - 1) * 60}">
+      <div class="mod-top"><span class="mod-n">0${m}</span><span class="chip ghost">${mt.length} topics</span></div>
+      <h3>${esc(DAA_MODS[m].title)}</h3>
+      <p class="mod-sum">${esc(DAA_MODS[m].sum)}</p>
+      <ol>${mt.map(t => `<li><a href="#${t.id}"><span class="tick" data-tick="${t.id}"></span><span>${esc(t.dataset.title)}</span></a></li>`).join("")}</ol>
+      <div class="mod-foot">
+        <div class="mod-prog-wrap"><div class="prog-bar"><i class="mod-prog-bar" data-mod="${m}"></i></div><span class="mod-pct" data-mod="${m}">0% done</span></div>
+        <a class="btn sm" href="#${mt[0].id}">Open ${ic("right", 14)}</a>
+      </div>
+    </article>`;
+    pop += `<a role="menuitem" href="#${mt[0].id}" class="mmenu-item"><span class="mmenu-num">${m}</span><span><b>${esc(DAA_MODS[m].title)}</b><small>${mt.length} topics</small></span></a>`;
   }
   $("#rail-list").innerHTML = rail;
   $("#home-mods").innerHTML = home;
+  const popList = $("#modules-popover-list");
+  if (popList) popList.innerHTML = pop;
 
   $$(".rail-mod-header").forEach(btn => {
     btn.addEventListener("click", () => {
-      btn.closest(".rail-mod-group").classList.toggle("open");
+      const open = btn.closest(".rail-mod-group").classList.toggle("open");
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
     });
   });
 
-  ts.forEach((t, k) => {
-    const prev = ts[k - 1], next = ts[k + 1];
-    const f = document.createElement("div"); f.className = "topic-foot";
-    f.innerHTML = `${prev ? `<a class="btn" href="#${prev.id}">← ${esc(prev.dataset.title)}</a>` : `<a class="btn" href="#home">← Overview</a>`}
-      <span class="sp"></span><button class="btn done-btn" data-id="${t.id}"></button>
-      ${next ? `<a class="btn pri" href="#${next.id}">${esc(next.dataset.title)} →</a>` : `<a class="btn pri" href="#home">Overview →</a>`}`;
-    t.appendChild(f);
-    const hdr = $("header", t);
-    if (hdr && !$(".eyebrow", hdr)) hdr.insertAdjacentHTML("afterbegin", `<span class="eyebrow">Module ${t.dataset.mod} · Topic ${k + 1} of ${ts.length}</span>`);
-  });
   document.addEventListener("click", e => {
-    const b = e.target.closest(".done-btn"); if (b) setDone(b.dataset.id, !progress[b.dataset.id]);
+    const b = e.target.closest(".done-btn");
+    if (b) setDone(b.dataset.id, !progress[b.dataset.id]);
+  });
+
+  const mm = $("#modules-menu");
+  if (mm) {
+    const btn = $("#modules-menu-btn");
+    const set = o => { mm.classList.toggle("open", o); btn?.setAttribute("aria-expanded", o ? "true" : "false"); };
+    btn?.addEventListener("click", e => { e.stopPropagation(); set(matchMedia("(hover:hover)").matches ? true : !mm.classList.contains("open")); });
+    mm.addEventListener("mouseenter", () => matchMedia("(hover:hover)").matches && set(true));
+    mm.addEventListener("mouseleave", () => matchMedia("(hover:hover)").matches && set(false));
+    $$("a", mm).forEach(a => a.addEventListener("click", () => set(false)));
+    document.addEventListener("click", e => { if (!mm.contains(e.target)) set(false); });
+    document.addEventListener("keydown", e => { if (e.key === "Escape") set(false); });
+  }
+}
+
+function animateHeroHeadline() {
+  const el = $("#hero-title-text");
+  if (!el || RM) return;
+  let delay = 80;
+  const wrapChars = (text, italic) => {
+    const out = document.createDocumentFragment();
+    const wrap = italic ? document.createElement("em") : out;
+    if (italic) out.appendChild(wrap);
+    for (const ch of text) {
+      if (ch === " ") {
+        wrap.appendChild(document.createTextNode(" "));
+      } else {
+        const sp = document.createElement("span");
+        sp.className = "ch";
+        sp.style.animationDelay = `${delay}ms`;
+        sp.textContent = ch;
+        wrap.appendChild(sp);
+        delay += 28;
+      }
+    }
+    return out;
+  };
+  el.textContent = "";
+  el.appendChild(wrapChars("Watch every ", false));
+  el.appendChild(document.createElement("br"));
+  el.appendChild(wrapChars("algorithm", true));
+  el.appendChild(wrapChars(" run", false));
+}
+
+function setupReveals(root = document) {
+  const nodes = $$("[data-reveal]:not(.in)", root);
+  if (!nodes.length) return;
+  if (RM) { nodes.forEach(n => n.classList.add("in")); return; }
+  const io = new IntersectionObserver(es => {
+    es.forEach(e => {
+      if (e.isIntersecting) {
+        e.target.style.transitionDelay = (e.target.dataset.reveal || 0) + "ms";
+        e.target.classList.add("in");
+        io.unobserve(e.target);
+      }
+    });
+  }, { rootMargin: "0px 0px -6% 0px" });
+  nodes.forEach(n => io.observe(n));
+}
+
+let counted = false;
+function setupCounters() {
+  if (counted) return;
+  const stats = $("#home-stats");
+  if (!stats) return;
+  const run = () => {
+    if (counted) return;
+    counted = true;
+    $$("[data-count]", stats).forEach(el => {
+      const target = Number(el.dataset.count);
+      if (RM) { el.textContent = target; return; }
+      const t0 = performance.now();
+      const tick = now => {
+        const u = Math.min(1, (now - t0) / 850);
+        el.textContent = Math.round(target * (1 - Math.pow(1 - u, 3)));
+        if (u < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+  };
+  const io = new IntersectionObserver(es => { if (es[0].isIntersecting) { io.disconnect(); run(); } }, { threshold: 0.25 });
+  io.observe(stats);
+}
+
+function buildBenchesGallery() {
+  const grid = $("#benches-grid");
+  const filters = $("#bench-filters");
+  if (!grid || !filters) return;
+  grid.innerHTML = BENCH_INDEX.map(b => `<a class="bcard" data-mod="${b.mod}" href="#${b.topicId}~${b.id}">
+    <div class="bcard-top"><span class="chip">M${b.mod}</span><span class="chip ghost">${esc(b.tag)}</span></div>
+    <h3>${esc(b.title)}</h3>
+    <p>${esc(b.topicTitle)}</p>
+    <span class="bcard-go">Open bench ${ic("right", 14)}</span>
+  </a>`).join("");
+  filters.addEventListener("click", e => {
+    const btn = e.target.closest("[data-bf]");
+    if (!btn) return;
+    $$("[data-bf]", filters).forEach(x => x.classList.toggle("on", x === btn));
+    const m = btn.dataset.bf;
+    $$(".bcard", grid).forEach(c => { c.hidden = m !== "0" && c.dataset.mod !== m; });
   });
 }
-function route() {
-  const h = (location.hash || "").slice(1);
-  const t = h && document.getElementById(h);
-  const target = t && (t.classList.contains("topic") || t.id === "home") ? t : $(".home");
+
+function wireFlashcards() {
+  const card = $("#flash-card");
+  if (!card) return;
+  const F = DAA_FLASHCARDS;
+  let mod = 0, hide = false, list = F.slice(), idx = 0;
+  let mastered;
+  try { mastered = new Set(JSON.parse(localStorage.getItem(FKEY) || "[]")); } catch { mastered = new Set(); }
+
+  const save = () => {
+    try { localStorage.setItem(FKEY, JSON.stringify([...mastered])); } catch {}
+    window.dispatchEvent(new CustomEvent("saclearn:progress", { detail: { course: "daa", progress, flashcards: [...mastered] } }));
+  };
+  const filter = () => {
+    list = F.filter(f => (!mod || f.m === mod) && !(hide && mastered.has(F.indexOf(f))));
+    idx = Math.min(idx, Math.max(0, list.length - 1));
+  };
+  const draw = () => {
+    card.classList.remove("flip");
+    const f = list[idx];
+    const bar = $("#fc-prog-bar"), txt = $("#fc-mastered-text");
+    if (bar) bar.style.width = (100 * mastered.size / F.length) + "%";
+    if (txt) txt.textContent = `${mastered.size} of ${F.length} mastered`;
+    if (!f) {
+      $("#fc-meta").textContent = "Complete";
+      $("#fc-q").textContent = "All cards mastered here.";
+      $("#fc-a").textContent = "Toggle off Hide mastered or pick another module.";
+      $("#fc-count").textContent = "0 / 0";
+      $("#fc-mark").disabled = true;
+      return;
+    }
+    $("#fc-mark").disabled = false;
+    const gi = F.indexOf(f);
+    $("#fc-meta").textContent = `Module ${f.m} · ${mastered.has(gi) ? "Mastered" : "Card " + (gi + 1)}`;
+    $("#fc-q").innerHTML = f.q;
+    $("#fc-a").innerHTML = f.a;
+    $("#fc-count").textContent = `${idx + 1} / ${list.length}`;
+    $("#fc-mark").innerHTML = mastered.has(gi) ? `${ic("check", 15)} Mastered` : "Mark mastered";
+    $("#fc-mark").classList.toggle("pri", mastered.has(gi));
+  };
+  const flip = () => { if (list.length) card.classList.toggle("flip"); };
+  const move = d => { if (!list.length) return; idx = (idx + d + list.length) % list.length; draw(); };
+  const mark = () => {
+    const f = list[idx];
+    if (!f) return;
+    const gi = F.indexOf(f);
+    const add = !mastered.has(gi);
+    add ? mastered.add(gi) : mastered.delete(gi);
+    save();
+    toast(add ? "Marked as mastered" : "Removed from mastered");
+    if (hide) filter();
+    draw();
+  };
+
+  card.addEventListener("click", flip);
+  $("#fc-prev")?.addEventListener("click", () => move(-1));
+  $("#fc-next")?.addEventListener("click", () => move(1));
+  $("#fc-mark")?.addEventListener("click", mark);
+  $$("[data-fcf]").forEach(b => b.addEventListener("click", () => {
+    $$("[data-fcf]").forEach(x => x.classList.toggle("on", x === b));
+    mod = Number(b.dataset.fcf);
+    idx = 0;
+    filter();
+    draw();
+  }));
+  $("#fc-shuffle")?.addEventListener("click", () => {
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = (Math.random() * (i + 1)) | 0;
+      [list[i], list[j]] = [list[j], list[i]];
+    }
+    idx = 0;
+    draw();
+    toast("Deck shuffled");
+  });
+  $("#fc-hide")?.addEventListener("click", e => {
+    hide = !hide;
+    e.currentTarget.classList.toggle("on", hide);
+    filter();
+    draw();
+  });
+  document.addEventListener("keydown", e => {
+    const sec = $("#flashcards");
+    if (!sec || !sec.classList.contains("show")) return;
+    if (e.target.matches("input, textarea, select") || $("#search-dialog")?.open || $("#sync-dialog")?.open) return;
+    if (e.key === " ") { e.preventDefault(); flip(); }
+    else if (e.key === "ArrowRight") move(1);
+    else if (e.key === "ArrowLeft") move(-1);
+    else if (e.key === "m" || e.key === "M") mark();
+  });
+  filter();
+  draw();
+}
+
+function enhanceMockPaper() {
+  const cards = $$("#mt-mqp-view .mt-q-card");
+  cards.forEach((card, i) => {
+    const det = $("details.reveal", card);
+    if (!det || card.classList.contains("enhanced")) return;
+    card.classList.add("enhanced");
+    const hintText = DAA_MQP_HINTS[i] || "Sketch your approach on paper first before checking the marking scheme.";
+    const ctl = document.createElement("div");
+    ctl.className = "mt-att-ctl";
+    ctl.innerHTML = `<button type="button" class="btn sm" data-mqp-hint>${ic("bulb", 14)} Hint</button><button type="button" class="btn sm pri" data-mqp-show>${ic("eye", 14)} I have tried it — show answer</button>`;
+    const hint = document.createElement("div");
+    hint.className = "mt-hint";
+    hint.hidden = true;
+    hint.innerHTML = `<b>Approach hint:</b> ${esc(hintText)}`;
+    det.insertAdjacentElement("beforebegin", ctl);
+    ctl.insertAdjacentElement("afterend", hint);
+
+    $("[data-mqp-hint]", ctl).addEventListener("click", () => { hint.hidden = !hint.hidden; });
+    $("[data-mqp-show]", ctl).addEventListener("click", e => {
+      det.open = !det.open;
+      e.currentTarget.innerHTML = det.open ? `${ic("check", 14)} Hide answer` : `${ic("eye", 14)} I have tried it — show answer`;
+      e.currentTarget.classList.toggle("pri", !det.open);
+    });
+  });
+}
+
+function applyRoute(rawHash) {
+  const cleaned = (rawHash || "").replace(/^#/, "");
+  const [pagePart, benchPart] = cleaned.split("~");
+  const targetId = pagePart || "home";
+  const t = targetId && document.getElementById(targetId);
+  const target = t && (t.classList.contains("topic") || t.id === "home") ? t : $("#home");
+  const isHome = target.id === "home";
+  const shell = $("#app-shell");
+
   $$(".topic.show, .home.show").forEach(x => x.classList.remove("show"));
   target.classList.add("show");
+  shell?.classList.toggle("on-home", isHome);
+
   $$("[data-nav]").forEach(a => a.classList.toggle("on", a.dataset.nav === target.id));
-  
+  $$("[data-hnav]").forEach(a => a.classList.toggle("on", a.dataset.hnav === target.id));
+  const mmBtn = $("#modules-menu-btn");
+  if (mmBtn) mmBtn.classList.toggle("on", !!(target.dataset.mod && target.dataset.mod !== "0"));
+
   const crumb = $("#page-breadcrumbs");
-  const mods = { 1: "Module 1: Basics, Analysis & AVL", 2: "Module 2: Disjoint Sets, Graphs, D&C", 3: "Module 3: Greedy, DP, Backtracking", 4: "Module 4: B&B, Complexity, Randomized" };
   if (crumb) {
     if (target.id === "cheatsheet") {
-      crumb.innerHTML = `<a href="#home">CSE - PCCST502</a> <span class="sep">›</span> <span class="cur">Complexity Cheat Sheet</span>`;
+      crumb.innerHTML = `<a href="#home">PCCST502</a><span class="sep">/</span><span class="cur">Complexity Cheat Sheet</span>`;
     } else if (target.id === "mock-test") {
-      crumb.innerHTML = `<a href="#home">CSE - PCCST502</a> <span class="sep">›</span> <span class="cur">Mock Test &amp; Model Question Paper</span>`;
-    } else if (target.id === "home") {
-      crumb.innerHTML = `<a href="#home">CSE - PCCST502</a> <span class="sep">›</span> <span class="cur">Overview</span>`;
-    } else if (target.dataset.mod && mods[target.dataset.mod]) {
-      crumb.innerHTML = `<a href="#home">CSE - PCCST502</a> <span class="sep">›</span> <span>${esc(mods[target.dataset.mod])}</span> <span class="sep">›</span> <span class="cur">${esc(target.dataset.title || "")}</span>`;
+      crumb.innerHTML = `<a href="#home">PCCST502</a><span class="sep">/</span><span class="cur">Mock Exam &amp; MQP</span>`;
+    } else if (target.id === "benches") {
+      crumb.innerHTML = `<a href="#home">PCCST502</a><span class="sep">/</span><span class="cur">Interactive Benches</span>`;
+    } else if (target.id === "flashcards") {
+      crumb.innerHTML = `<a href="#home">PCCST502</a><span class="sep">/</span><span class="cur">Flashcards</span>`;
+    } else if (target.dataset.mod && DAA_MODS[target.dataset.mod]) {
+      crumb.innerHTML = `<a href="#home">PCCST502</a><span class="sep">/</span><span>Module ${target.dataset.mod} · ${esc(DAA_MODS[target.dataset.mod].short)}</span><span class="sep">/</span><span class="cur">${esc(target.dataset.title || "")}</span>`;
       const grp = $(`.rail-mod-group[data-mod="${target.dataset.mod}"]`);
       if (grp) grp.classList.add("open");
     } else {
@@ -478,17 +908,68 @@ function route() {
     }
   }
 
-  $$(".bench", target).forEach(initWidget);
-  $$("[data-static]", target).forEach(el => { if (!el.dataset.ready) { el.dataset.ready = 1; STATIC[el.dataset.static] && STATIC[el.dataset.static](el); } });
-  document.title = (target.dataset.title ? target.dataset.title + " · " : "") + "DAA Visual Guide · SAC LEARN";
-  $(".rail").classList.remove("open");
+  $$("[data-static]", target).forEach(el => {
+    if (!el.dataset.ready) { el.dataset.ready = 1; STATIC[el.dataset.static] && STATIC[el.dataset.static](el); }
+  });
+
+  if (benchPart && target._setTab) {
+    target._setTab("practice");
+    requestAnimationFrame(() => {
+      const bel = document.getElementById(benchPart);
+      if (bel) { initWidget(bel); bel.scrollIntoView({ behavior: "smooth", block: "start" }); }
+    });
+  } else if (target.dataset.mod && target.dataset.mod !== "0" && target._setTab) {
+    target._setTab("learn");
+  } else {
+    $$(".bench", target).forEach(initWidget);
+  }
+
+  if (isHome) {
+    if (!heroCleanup && typeof startHeroCanvas === "function") heroCleanup = startHeroCanvas($("#hero-stage"));
+    setupCounters();
+  } else if (heroCleanup) {
+    heroCleanup();
+    heroCleanup = null;
+  }
+
+  setupReveals(target);
+  document.title = (target.dataset.title && !isHome ? target.dataset.title + " · " : "") + "DAA · SAC LEARN";
+  $(".rail")?.classList.remove("open");
   $("#rail-backdrop")?.classList.remove("open");
   $("#menu-btn")?.setAttribute("aria-expanded", "false");
-  if (!h || !h.startsWith("q-")) window.scrollTo(0, 0);
+  if (!benchPart) window.scrollTo(0, 0);
 }
-const STATIC = {}; // id -> fn(el) for non-interactive drawings generated by script
 
-/* ================= quizzes ================= */
+function route() {
+  const h = location.hash || "#home";
+  if (h === prevRouteKey) return;
+  const first = prevRouteKey === null;
+  prevRouteKey = h;
+  if (!first && !RM && document.startViewTransition) {
+    const vt = document.startViewTransition(() => applyRoute(h));
+    [vt.ready, vt.finished, vt.updateCallbackDone].forEach(p => p && p.catch(() => {}));
+  } else {
+    applyRoute(h);
+  }
+}
+
+function wireScrollChrome() {
+  const hdr = $("#site-header");
+  const bar = $("#scroll-trace-bar");
+  let lastY = scrollY;
+  const onScroll = () => {
+    const y = scrollY;
+    if (hdr) hdr.classList.toggle("hide", y > lastY && y > 320);
+    lastY = y;
+    if (bar) {
+      const mx = document.documentElement.scrollHeight - innerHeight;
+      bar.style.transform = `scaleX(${mx > 0 ? Math.min(1, y / mx) : 0})`;
+    }
+  };
+  window.addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
+}
+
 function wireQuizzes() {
   $$(".mcq").forEach(q => {
     const ans = +q.dataset.answer;
@@ -504,44 +985,45 @@ function wireQuizzes() {
 
 function wireSync() {
   const dlg = $("#sync-dialog");
-  const openBtn = $("#open-sync-btn");
-  const closeBtn = $("#close-sync-btn");
-  const copyBtn = $("#copy-sync-btn");
   const urlInp = $("#sync-url-input");
-  const exportBtn = $("#export-file-btn");
-  const importInp = $("#import-file-input");
   const status = $("#sync-status");
-  if (!dlg || !openBtn) return;
-  openBtn.addEventListener("click", () => {
+  if (!dlg) return;
+  const open = () => {
     urlInp.value = store.exportSyncUrl(PKEY);
     status.className = "sync-status";
     status.textContent = "";
     dlg.showModal();
-  });
-  closeBtn?.addEventListener("click", () => dlg.close());
+  };
+  $("#open-sync-btn")?.addEventListener("click", open);
+  $("#hdr-sync-btn")?.addEventListener("click", open);
+  $("#home-sync-card")?.addEventListener("click", open);
+  $("#close-sync-btn")?.addEventListener("click", () => dlg.close());
   dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
-  copyBtn?.addEventListener("click", async () => {
+  $("#copy-sync-btn")?.addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(urlInp.value);
       status.className = "sync-status";
-      status.textContent = "✓ Transfer link copied to clipboard.";
+      status.textContent = "Transfer link copied to clipboard.";
+      toast("Transfer link copied");
     } catch {
       urlInp.select();
       status.className = "sync-status err";
-      status.textContent = "Copy failed. Please manually copy the URL above.";
+      status.textContent = "Copy failed. Please copy the URL above manually.";
     }
   });
-  exportBtn?.addEventListener("click", () => {
-    const blob = new Blob([JSON.stringify(progress, null, 2)], { type: "application/json" });
+  $("#export-file-btn")?.addEventListener("click", () => {
+    const snapshot = { topics: progress, fc: JSON.parse(localStorage.getItem(FKEY) || "[]") };
+    const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = `saclearn-daa-progress-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(a.href);
     status.className = "sync-status";
-    status.textContent = "✓ Backup file downloaded.";
+    status.textContent = "Backup file downloaded.";
+    toast("Backup downloaded");
   });
-  importInp?.addEventListener("change", e => {
+  $("#import-file-input")?.addEventListener("change", e => {
     const file = e.target.files?.[0];
     if (!file) return;
     const r = new FileReader();
@@ -549,25 +1031,28 @@ function wireSync() {
       try {
         const parsed = JSON.parse(String(r.result));
         if (typeof parsed !== "object" || parsed === null) throw new Error();
-        progress = Object.assign(progress, parsed);
+        if ("topics" in parsed) {
+          progress = Object.assign(progress, parsed.topics || {});
+          if (Array.isArray(parsed.fc)) localStorage.setItem(FKEY, JSON.stringify(parsed.fc));
+        } else {
+          progress = Object.assign(progress, parsed);
+        }
         store.set(PKEY, progress);
         paintProgress();
         urlInp.value = store.exportSyncUrl(PKEY);
         status.className = "sync-status";
-        status.textContent = "✓ Backup restored successfully.";
+        status.textContent = "Backup restored successfully.";
+        toast("Progress restored");
       } catch {
         status.className = "sync-status err";
         status.textContent = "Failed to parse backup file.";
       }
-      importInp.value = "";
+      e.target.value = "";
     };
     r.readAsText(file);
   });
   window.addEventListener("storage", e => {
-    if (e.key === PKEY) {
-      progress = store.get(PKEY, {});
-      paintProgress();
-    }
+    if (e.key === PKEY) { progress = store.get(PKEY, {}); paintProgress(); }
   });
   window.addEventListener("message", e => {
     if (e.data?.type === "SACLEARN_SET_PROGRESS" && e.data.course === "daa" && e.data.data) {
@@ -580,10 +1065,10 @@ function wireSync() {
 
 function wireSidebar() {
   const CKEY = "daa-sidebar-collapsed";
-  const shell = $(".shell");
+  const shell = $("#app-shell");
   const edgeBtn = $("#rail-edge-btn");
   const menuBtn = $("#menu-btn");
-  const rail = $(".rail");
+  const rail = $("#rail-nav");
   const backdrop = $("#rail-backdrop");
   if (!shell) return;
   const setCollapsed = val => {
@@ -595,9 +1080,7 @@ function wireSidebar() {
     backdrop?.classList.toggle("open", open);
     menuBtn?.setAttribute("aria-expanded", open ? "true" : "false");
   };
-  if (window.innerWidth > 900 && localStorage.getItem(CKEY) === "1") {
-    shell.classList.add("collapsed");
-  }
+  if (window.innerWidth > 900 && localStorage.getItem(CKEY) === "1") shell.classList.add("collapsed");
   edgeBtn?.addEventListener("click", () => setCollapsed(!shell.classList.contains("collapsed")));
   menuBtn?.addEventListener("click", () => setDrawer(!rail.classList.contains("open")));
   backdrop?.addEventListener("click", () => setDrawer(false));
@@ -605,141 +1088,81 @@ function wireSidebar() {
     if (e.key === "Escape" && rail?.classList.contains("open")) setDrawer(false);
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") {
       e.preventDefault();
+      if (shell.classList.contains("on-home")) return;
       setCollapsed(!shell.classList.contains("collapsed"));
     }
   });
 }
 
-function wireTheme() {
-  const root = document.documentElement;
-  const syncThemeMeta = theme => {
-    const color = theme === "dark" ? "#0f172a" : "#f0f7ff";
-    $$('meta[name="theme-color"]').forEach(m => { m.content = color; });
-  };
-  const saved = localStorage.getItem("theme");
-  if (saved === "light" || saved === "dark") {
-    root.setAttribute("data-theme", saved);
-    syncThemeMeta(saved);
-  }
-  $("#theme-toggle-btn")?.addEventListener("click", () => {
-    const cur = root.getAttribute("data-theme") || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-    const next = cur === "dark" ? "light" : "dark";
-    root.setAttribute("data-theme", next);
-    syncThemeMeta(next);
-    try { localStorage.setItem("theme", next); } catch {}
-  });
-}
-
 function wireSearch() {
   const dlg = $("#search-dialog");
-  const openBtn = $("#open-search-btn");
-  const escBtn = $("#cmd-esc-btn");
   const input = $("#cmd-search-input");
   const list = $("#cmd-results-list");
   if (!dlg || !input || !list) return;
 
   const getItems = () => {
-    const arr = [
-      { title: "Course Overview", hash: "#home", meta: "KTU PCCST502" },
-      { title: "Complexity Cheat Sheet", hash: "#cheatsheet", meta: "Reference & Recurrences" },
-      { title: "DAA Mock Test & MQP", hash: "#mock-test", meta: "Part A & B Practice" }
+    const out = [
+      { title: "Course Overview", hash: "#home", meta: "Home", icon: "home" },
+      { title: "All 28 Interactive Benches", hash: "#benches", meta: "Practice", icon: "cpu" },
+      { title: "Revision Flashcards (40)", hash: "#flashcards", meta: "Recall", icon: "layers" },
+      { title: "Complexity Cheat Sheet", hash: "#cheatsheet", meta: "Reference", icon: "table" },
+      { title: "Mock Exam & MQP", hash: "#mock-test", meta: "Exam", icon: "cap" }
     ];
-    topics().forEach(t => {
-      arr.push({ title: t.dataset.title || "", hash: `#${t.id}`, meta: `Module ${t.dataset.mod}` });
-    });
-    return arr;
+    topics().forEach(t => out.push({ title: t.dataset.title || "", hash: `#${t.id}`, meta: `Module ${t.dataset.mod}`, icon: "book" }));
+    BENCH_INDEX.forEach(b => out.push({ title: b.title, hash: `#${b.topicId}~${b.id}`, meta: `Bench · M${b.mod}`, icon: "terminal" }));
+    return out;
   };
 
   const render = q => {
     const query = q.trim().toLowerCase();
-    const items = getItems();
-    const filtered = items.filter(it => it.title.toLowerCase().includes(query) || it.meta.toLowerCase().includes(query));
+    const filtered = getItems().filter(it => it.title.toLowerCase().includes(query) || it.meta.toLowerCase().includes(query)).slice(0, 40);
     if (!filtered.length) {
-      list.innerHTML = `<div style="padding:14px;color:var(--muted);font-size:13px;text-align:center">No matching topics found.</div>`;
+      list.innerHTML = `<div style="padding:18px;color:var(--subtle);font-size:13.5px;text-align:center">No matching topics or benches found.</div>`;
       return;
     }
-    list.innerHTML = filtered.map((it, idx) => `
-      <a class="cmd-item ${idx === 0 ? "selected" : ""}" href="${it.hash}">
-        <span>${esc(it.title)}</span>
-        <span class="cmd-item-meta">${esc(it.meta)}</span>
-      </a>
-    `).join("");
+    list.innerHTML = filtered.map((it, idx) => `<a class="cmd-item ${idx === 0 ? "selected" : ""}" href="${it.hash}">
+      <span class="cmd-item-l">${ic(it.icon, 15)}<span>${esc(it.title)}</span></span>
+      <span class="cmd-item-meta">${esc(it.meta)}</span>
+    </a>`).join("");
   };
 
-  const openDlg = () => {
-    input.value = "";
-    render("");
-    dlg.showModal();
-    input.focus();
-  };
+  const openDlg = () => { input.value = ""; render(""); dlg.showModal(); input.focus(); };
   const closeDlg = () => dlg.close();
-
-  openBtn?.addEventListener("click", openDlg);
-  escBtn?.addEventListener("click", closeDlg);
+  $("#open-search-btn")?.addEventListener("click", openDlg);
+  $("#cmd-esc-btn")?.addEventListener("click", closeDlg);
   dlg.addEventListener("click", e => { if (e.target === dlg) closeDlg(); });
-  list.addEventListener("click", e => {
-    const a = e.target.closest("a");
-    if (a) closeDlg();
-  });
-
+  list.addEventListener("click", e => { if (e.target.closest("a")) closeDlg(); });
   input.addEventListener("input", () => render(input.value));
   input.addEventListener("keydown", e => {
-    const cur = $(".cmd-item.selected", list);
-    const all = $$(".cmd-item", list);
-    const idx = all.indexOf(cur);
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      if (all.length) {
-        cur?.classList.remove("selected");
-        all[(idx + 1) % all.length].classList.add("selected");
-        all[(idx + 1) % all.length].scrollIntoView({ block: "nearest" });
-      }
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      if (all.length) {
-        cur?.classList.remove("selected");
-        all[(idx - 1 + all.length) % all.length].classList.add("selected");
-        all[(idx - 1 + all.length) % all.length].scrollIntoView({ block: "nearest" });
-      }
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      if (cur) {
-        cur.click();
-        closeDlg();
-      }
+    const cur = $(".cmd-item.selected", list), all = $$(".cmd-item", list), idx = all.indexOf(cur);
+    if (e.key === "ArrowDown" && all.length) {
+      e.preventDefault(); cur?.classList.remove("selected");
+      const nx = all[(idx + 1) % all.length]; nx.classList.add("selected"); nx.scrollIntoView({ block: "nearest" });
+    } else if (e.key === "ArrowUp" && all.length) {
+      e.preventDefault(); cur?.classList.remove("selected");
+      const pv = all[(idx - 1 + all.length) % all.length]; pv.classList.add("selected"); pv.scrollIntoView({ block: "nearest" });
+    } else if (e.key === "Enter" && cur) {
+      e.preventDefault(); cur.click(); closeDlg();
     }
   });
-
   document.addEventListener("keydown", e => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
       e.preventDefault();
-      if (dlg.open) closeDlg(); else openDlg();
+      dlg.open ? closeDlg() : openDlg();
     }
   });
 }
 
 function wireCheatSheet() {
-  const inp = $("#cs-search");
-  const table = $("#cs-algo-table");
-  const pills = $("#cs-filter-pills");
-  if (!table) return;
+  const inp = $("#cs-search"), tbl = $("#cs-algo-table"), pills = $("#cs-filter-pills");
+  if (!tbl) return;
   let activeMod = "all";
-
   const filter = () => {
     const q = (inp?.value || "").toLowerCase().trim();
-    const matches = el => {
-      const matchMod = activeMod === "all" || el.dataset.mod === activeMod.slice(1);
-      const matchText = !q || el.textContent.toLowerCase().includes(q);
-      return matchMod && matchText;
-    };
-    $$("tbody tr", table).forEach(tr => {
-      tr.style.display = matches(tr) ? "" : "none";
-    });
-    $$(".cs-filter-card").forEach(card => {
-      card.style.display = matches(card) ? "" : "none";
-    });
+    const matches = el => (activeMod === "all" || el.dataset.mod === activeMod.slice(1)) && (!q || el.textContent.toLowerCase().includes(q));
+    $$("tbody tr", tbl).forEach(tr => { tr.style.display = matches(tr) ? "" : "none"; });
+    $$(".cs-filter-card").forEach(c => { c.style.display = matches(c) ? "" : "none"; });
   };
-
   inp?.addEventListener("input", filter);
   pills?.addEventListener("click", e => {
     const b = e.target.closest(".cs-pill");
@@ -752,9 +1175,7 @@ function wireCheatSheet() {
 }
 
 function wireMockTest() {
-  const mqpView = $("#mt-mqp-view");
-  const quizView = $("#mt-quiz-view");
-  const tabs = $$(".mt-tab");
+  const mqpView = $("#mt-mqp-view"), quizView = $("#mt-quiz-view"), tabs = $$(".mt-tab");
   tabs.forEach(tab => {
     tab.addEventListener("click", () => {
       tabs.forEach(t => t.classList.remove("on"));
@@ -792,73 +1213,83 @@ function wireMockTest() {
     ];
 
     const quizList = $("#mt-quiz-list");
-    let score = 0;
-    const answered = {};
+    let score = 0, answered = {}, remSec = 1800, interval = null;
 
-    quizList.innerHTML = qList.map((item, i) => `
-      <div class="card mcq" data-idx="${i}">
+    const renderQuestions = () => {
+      score = 0; answered = {}; remSec = 1800;
+      $("#mt-score-val").textContent = "0";
+      $("#mt-timer-val").textContent = "30:00";
+      $("#mt-result-host")?.remove();
+      quizList.innerHTML = qList.map((item, i) => `<div class="card mcq" data-idx="${i}">
         <p><b>Q${i + 1}.</b> ${esc(item.q)}</p>
-        <div class="opts">
-          ${item.opts.map((opt, oi) => `<button type="button" data-oi="${oi}">${esc(opt)}</button>`).join("")}
-        </div>
+        <div class="opts">${item.opts.map((opt, oi) => `<button type="button" data-oi="${oi}">${esc(opt)}</button>`).join("")}</div>
         <div class="why">${esc(item.why)}</div>
-      </div>
-    `).join("");
+      </div>`).join("");
+      clearInterval(interval);
+      interval = setInterval(() => {
+        remSec--;
+        if (remSec <= 0) {
+          clearInterval(interval);
+          $("#mt-timer-val").textContent = "00:00";
+          $$("#mt-quiz-list button").forEach(b => b.disabled = true);
+          showSummary("Time up");
+          return;
+        }
+        $("#mt-timer-val").textContent = `${String(Math.floor(remSec / 60)).padStart(2, "0")}:${String(remSec % 60).padStart(2, "0")}`;
+      }, 1000);
+    };
+
+    const showSummary = label => {
+      $("#mt-result-host")?.remove();
+      const pct = Math.round((score / qList.length) * 100);
+      const banner = document.createElement("div");
+      banner.id = "mt-result-host";
+      banner.className = "mt-result-banner";
+      banner.innerHTML = `<div><span class="label">${esc(label)}</span><div class="mt-result-score">${score} / ${qList.length} <span style="font-size:20px;color:var(--muted)">(${pct}%)</span></div></div><button type="button" class="btn pri" id="mt-retake-btn">${ic("sync", 14)} Retake Quiz</button>`;
+      quizList.insertAdjacentElement("beforebegin", banner);
+      $("#mt-retake-btn")?.addEventListener("click", renderQuestions);
+      toast(`${label}: ${score}/${qList.length} (${pct}%)`);
+      banner.scrollIntoView({ behavior: "smooth", block: "center" });
+    };
 
     quizList.addEventListener("click", e => {
       const b = e.target.closest("button");
       if (!b) return;
-      const card = b.closest(".mcq");
-      const qIdx = +card.dataset.idx;
+      const card = b.closest(".mcq"), qIdx = +card.dataset.idx;
       if (answered[qIdx] !== undefined) return;
-      const selOpt = +b.dataset.oi;
-      const rightOpt = qList[qIdx].a;
+      const selOpt = +b.dataset.oi, rightOpt = qList[qIdx].a;
       answered[qIdx] = selOpt;
-
-      $$(".opts button", card).forEach((btn, oi) => {
-        btn.disabled = true;
-        if (oi === rightOpt) btn.classList.add("right");
-      });
-      if (selOpt === rightOpt) {
-        score++;
-        $("#mt-score-val").textContent = score;
-      } else {
-        b.classList.add("wrong");
-      }
-      $(".why", card).style.display = "block";
+      $$(".opts button", card).forEach((btn, oi) => { btn.disabled = true; if (oi === rightOpt) btn.classList.add("right"); });
+      if (selOpt === rightOpt) { score++; $("#mt-score-val").textContent = score; } else b.classList.add("wrong");
+      card.classList.add("answered");
     });
-
-    let remSec = 1800;
-    const timerVal = $("#mt-timer-val");
-    const interval = setInterval(() => {
-      remSec--;
-      if (remSec <= 0) {
-        clearInterval(interval);
-        timerVal.textContent = "00:00 (Time up!)";
-        $$("#mt-quiz-list button").forEach(b => b.disabled = true);
-        return;
-      }
-      const m = Math.floor(remSec / 60).toString().padStart(2, "0");
-      const s = (remSec % 60).toString().padStart(2, "0");
-      timerVal.textContent = `${m}:${s}`;
-    }, 1000);
 
     $("#mt-submit-quiz-btn")?.addEventListener("click", () => {
       clearInterval(interval);
-      alert(`Quiz Submitted! Final Score: ${score} / ${qList.length} (${Math.round((score / qList.length) * 100)}%)`);
+      $$("#mt-quiz-list button").forEach(b => b.disabled = true);
+      showSummary("Quiz submitted");
     });
+
+    renderQuestions();
   }
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  hydrateIcons();
   wireTheme();
+  organizeTopics();
   buildNav();
+  buildBenchesGallery();
+  wireFlashcards();
+  enhanceMockPaper();
+  animateHeroHeadline();
   wireQuizzes();
   wireSync();
   wireSidebar();
   wireSearch();
   wireCheatSheet();
   wireMockTest();
+  wireScrollChrome();
   paintProgress();
   window.addEventListener("hashchange", route);
   route();

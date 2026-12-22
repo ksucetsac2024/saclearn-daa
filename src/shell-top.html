@@ -1,89 +1,261 @@
-<header class="atlas-nav">
-  <div class="nav-left">
-    <a href="https://saclearn.ksucet.in/" class="nav-brand">
-      <img src="assets/ksucet-dark.png" alt="KSU CET" class="brand-ksu dark-only" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='/courses/daa/assets/ksucet-dark.png';}">
+<header class="site-header" id="site-header">
+  <div class="hdr-bar">
+    <a href="#home" class="brand" aria-label="SAC LEARN DAA Home">
       <img src="assets/ksucet-light.png" alt="KSU CET" class="brand-ksu light-only" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='/courses/daa/assets/ksucet-light.png';}">
-      <span class="nav-sep"></span>
-      <img src="assets/logo-dark.png" alt="SAC LEARN" class="brand-logo dark-only" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='/courses/daa/assets/logo-dark.png';}">
-      <img src="assets/logo-light.png" alt="SAC LEARN" class="brand-logo light-only" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='/courses/daa/assets/logo-light.png';}">
-      <div class="brand-meta">
-        <span class="brand-name">SAC LEARN</span>
-        <span class="brand-sub">An interactive learning platform</span>
-      </div>
+      <img src="assets/ksucet-dark.png" alt="KSU CET" class="brand-ksu dark-only" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='/courses/daa/assets/ksucet-dark.png';}">
+      <span class="brand-div" aria-hidden="true"></span>
+      <img src="assets/logo-light.png" alt="SAC LEARN" class="brand-sac light-only" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='/courses/daa/assets/logo-light.png';}">
+      <img src="assets/logo-dark.png" alt="SAC LEARN" class="brand-sac dark-only" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='/courses/daa/assets/logo-dark.png';}">
+      <span class="brand-txt">
+        <span class="brand-t1">SAC LEARN</span>
+        <span class="brand-t2">DAA · PCCST502</span>
+      </span>
     </a>
+
+    <nav class="hdr-nav" aria-label="Primary">
+      <a href="#home" class="navicon" data-hnav="home" data-label="Home" aria-label="Home">
+        <span data-ico="home"></span><span class="navicon-label">Home</span>
+      </a>
+      <div class="mmenu" id="modules-menu">
+        <button type="button" class="navicon mmenu-btn" id="modules-menu-btn" aria-haspopup="true" aria-expanded="false" data-label="Modules">
+          <span data-ico="book"></span><span class="navicon-label">Modules</span><span class="mmenu-car" data-ico="down" data-sz="14"></span>
+        </button>
+        <div class="mmenu-pop" role="menu" id="modules-popover">
+          <div class="mmenu-spine" aria-hidden="true"></div>
+          <div id="modules-popover-list"></div>
+        </div>
+      </div>
+      <a href="#benches" class="navicon" data-hnav="benches" data-label="Benches" aria-label="Benches">
+        <span data-ico="cpu"></span><span class="navicon-label">Benches</span>
+      </a>
+      <a href="#mock-test" class="navicon" data-hnav="mock-test" data-label="Mock Exam" aria-label="Mock Exam">
+        <span data-ico="cap"></span><span class="navicon-label">Mock Exam</span>
+      </a>
+      <a href="#flashcards" class="navicon" data-hnav="flashcards" data-label="Flashcards" aria-label="Flashcards">
+        <span data-ico="layers"></span><span class="navicon-label">Flashcards</span>
+      </a>
+      <a href="#cheatsheet" class="navicon" data-hnav="cheatsheet" data-label="Cheat Sheet" aria-label="Cheat Sheet">
+        <span data-ico="table"></span><span class="navicon-label">Cheat Sheet</span>
+      </a>
+    </nav>
+
+    <div class="hdr-right">
+      <button type="button" class="search-trigger" id="open-search-btn" title="Search topics and benches (Ctrl+K)" aria-label="Search (Ctrl+K)">
+        <span data-ico="search" data-sz="15"></span>
+        <span class="search-lbl">Search</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+      <a class="btn sm back-sac" href="https://saclearn.ksucet.in/" target="_blank" rel="noopener noreferrer" title="Back to SAC LEARN">
+        <span data-ico="left" data-sz="14"></span>
+        <span class="l-full">Back to SAC</span>
+        <span class="l-short">SAC</span>
+      </a>
+      <button type="button" class="icon-btn" id="hdr-sync-btn" title="Sync &amp; backup progress" aria-label="Sync and backup progress">
+        <span data-ico="sync" data-sz="16"></span>
+      </button>
+      <button type="button" class="icon-btn" data-theme-btn title="Toggle color theme" aria-label="Toggle color theme">
+        <span data-ico="moon" data-sz="17"></span>
+      </button>
+      <button type="button" class="icon-btn menu-btn" id="menu-btn" title="Open navigation" aria-label="Open menu" aria-expanded="false" aria-controls="rail-nav">
+        <span data-ico="menu" data-sz="18"></span>
+      </button>
+    </div>
   </div>
-  <div class="nav-right">
-    <button class="nav-btn nav-search-trigger" id="open-search-btn" title="Search topics (Ctrl+K)">
-      <span class="search-icon">🔍</span>
-      <span class="search-label">Search</span>
-      <kbd>Ctrl K</kbd>
-    </button>
-    <a class="nav-link" href="https://sac.ksucet.in/question-papers?dept=cse&sem=5&subject=Design%20and%20Analysis%20of%20Algorithms" target="_blank" rel="noopener">Papers</a>
-    <a class="nav-link" href="#mock-test">Mock test</a>
-    <a class="nav-link" href="#cheatsheet">Cheat sheet</a>
-    <a class="nav-back-btn" href="https://saclearn.ksucet.in/">‹ Back to home</a>
-    <button class="nav-icon-btn" id="theme-toggle-btn" title="Toggle dark/light theme" aria-label="Toggle theme">
-      <span class="theme-icon-sun">☼</span>
-      <span class="theme-icon-moon">☽</span>
-    </button>
-    <button class="nav-icon-btn nav-menu-trigger" id="menu-btn" title="Open menu" aria-label="Open menu" aria-expanded="false" aria-controls="rail-nav">☰</button>
-  </div>
+  <div class="scroll-trace" aria-hidden="true"><i id="scroll-trace-bar"></i></div>
 </header>
 
-<div class="shell">
-<button class="rail-edge-btn" id="rail-edge-btn" title="Toggle sidebar (Ctrl+B)" aria-label="Toggle sidebar"><span class="rail-edge-icon">◀</span></button>
-<div class="rail-backdrop" id="rail-backdrop" aria-hidden="true"></div>
-<nav class="rail" id="rail-nav" aria-label="Topics">
-  <div class="rail-top">
-    <a class="rail-brand-btn" href="#home" title="DAA Home">DAA</a>
-  </div>
+<div class="shell" id="app-shell">
+  <button class="rail-edge-btn" id="rail-edge-btn" title="Toggle sidebar (Ctrl+B)" aria-label="Toggle syllabus sidebar">
+    <span class="rail-edge-icon" data-ico="chevLeft" data-sz="14"></span>
+  </button>
+  <div class="rail-backdrop" id="rail-backdrop" aria-hidden="true"></div>
 
-  <div class="rail-actions">
-    <a class="rail-action-item rail-home-mobile" href="https://saclearn.ksucet.in/">
-      <span class="rail-action-ico">‹</span>
-      <span class="rail-action-txt">Back to SAC LEARN</span>
-    </a>
-    <a class="rail-action-item" href="https://sac.ksucet.in/question-papers?dept=cse&sem=5&subject=Design%20and%20Analysis%20of%20Algorithms" target="_blank" rel="noopener">
-      <span class="rail-action-ico">📄</span>
-      <span class="rail-action-txt">Previous year papers</span>
-      <span class="rail-ext-ico">↗</span>
-    </a>
-    <a class="rail-action-item" href="#mock-test" data-nav="mock-test">
-      <span class="rail-action-ico">📝</span>
-      <span class="rail-action-txt">Mock test</span>
-    </a>
-    <a class="rail-action-item" href="#cheatsheet" data-nav="cheatsheet">
-      <span class="rail-action-ico">📑</span>
-      <span class="rail-action-txt">Complexity cheat sheet</span>
-    </a>
-    <button class="rail-action-item" id="open-sync-btn" type="button">
-      <span class="rail-action-ico">⇄</span>
-      <span class="rail-action-txt">Sync / Backup</span>
-    </button>
-  </div>
+  <nav class="rail" id="rail-nav" aria-label="Syllabus index">
+    <div class="rail-head">
+      <a class="rail-brand" href="#home">DAA Monograph</a>
+      <span class="rail-badge mono">S5</span>
+    </div>
 
-  <div class="rail-divider"></div>
-  <div class="prog">
-    <div class="prog-bar"><i></i></div>
-    <small class="prog-text"></small>
-  </div>
+    <div class="rail-actions">
+      <a class="rail-action rail-home-mobile" href="https://saclearn.ksucet.in/">
+        <span data-ico="left" data-sz="15"></span><span>Back to SAC LEARN</span>
+      </a>
+      <a class="rail-action" href="#home" data-nav="home">
+        <span data-ico="home" data-sz="15"></span><span>Overview</span>
+      </a>
+      <a class="rail-action" href="#benches" data-nav="benches">
+        <span data-ico="cpu" data-sz="15"></span><span>All 28 benches</span>
+      </a>
+      <a class="rail-action" href="#flashcards" data-nav="flashcards">
+        <span data-ico="layers" data-sz="15"></span><span>Flashcards</span>
+      </a>
+      <a class="rail-action" href="#mock-test" data-nav="mock-test">
+        <span data-ico="cap" data-sz="15"></span><span>Mock Exam &amp; MQP</span>
+      </a>
+      <a class="rail-action" href="#cheatsheet" data-nav="cheatsheet">
+        <span data-ico="table" data-sz="15"></span><span>Cheat sheet</span>
+      </a>
+      <a class="rail-action" href="https://sac.ksucet.in/question-papers?dept=cse&sem=5&subject=Design%20and%20Analysis%20of%20Algorithms" target="_blank" rel="noopener noreferrer">
+        <span data-ico="file" data-sz="15"></span><span>Past papers</span>
+        <span class="rail-ext" data-ico="upRight" data-sz="13"></span>
+      </a>
+      <button type="button" class="rail-action" id="open-sync-btn">
+        <span data-ico="sync" data-sz="15"></span><span>Sync / Backup</span>
+      </button>
+    </div>
 
-  <div id="rail-list" class="rail-accordion"></div>
-</nav>
+    <div class="rail-divider"></div>
+    <div class="prog">
+      <div class="prog-meta">
+        <span class="label">Progress</span>
+        <small class="prog-text mono">0 / 25</small>
+      </div>
+      <div class="prog-bar"><i></i></div>
+    </div>
 
-<main>
-<div class="page-breadcrumbs" id="page-breadcrumbs"></div>
-<div class="page">
+    <div class="rail-spine-wrap">
+      <div id="rail-list" class="rail-accordion"></div>
+    </div>
+  </nav>
 
-<section class="home" id="home" data-title="Overview">
-  <span class="eyebrow">PCCST502 · Design and Analysis of Algorithms</span>
-  <h1>Learn every algorithm by watching it run</h1>
-  <p class="lede">All 25 topics of the KTU syllabus, one page each. Every page explains the idea from the ground up, then gives you a stepper you can drive with your own input, so you can check your hand-worked MQP answers against it.</p>
-  <div class="how">
-    <div><b>Read, then run</b><p>Each topic opens with the idea and the pseudocode. The blue "Try it" panels run the algorithm one step at a time with an explanation under each step.</p></div>
-    <div><b>Use your own numbers</b><p>Every stepper takes your input. Solve a question on paper first, then type it in and step through to find exactly where you went wrong.</p></div>
-    <div><b>Check, then tick</b><p>Each topic ends with a short quiz. Mark the topic done; your ticks are kept in this browser.</p></div>
-  </div>
-  <div id="home-mods" class="mods"></div>
-  <div class="idea" style="margin-top:28px;max-width:none"><b>Exam pattern</b><p>Part A: 8 questions × 3 marks, two from each module, all compulsory. Part B: one 9-mark question per module, chosen from two, with up to three sub-parts. Total 60 marks in 2½ hours.</p></div>
-</section>
+  <main id="main-content">
+    <div class="wrap">
+      <div class="page-breadcrumbs" id="page-breadcrumbs"></div>
+      <div class="page" id="page-root">
+
+        <section class="home" id="home" data-title="Overview">
+          <div class="hero" id="hero-stage">
+            <div class="hero-copy">
+              <div class="hero-chips">
+                <span class="chip">PCCST502</span>
+                <span class="chip">B.Tech 2024 · S5 CSE</span>
+                <span class="chip ghost">4 Credits</span>
+              </div>
+              <h1 class="display" aria-label="Watch every algorithm run">
+                <span id="hero-title-text">Watch every <em>algorithm</em> run</span>
+              </h1>
+              <p class="hero-lede">All 25 topics of the KTU syllabus with 28 interactive steppers you can drive with your own input. Solve on paper first, trace step by step, and catch every mistake.</p>
+              <div class="hero-ctas">
+                <a class="btn pri lg" href="#basics">Start Module 1 <span data-ico="right" data-sz="16"></span></a>
+                <a class="btn lg" href="#benches"><span data-ico="cpu" data-sz="16"></span> Explore benches</a>
+              </div>
+              <div class="story-cap">
+                <span class="label" data-sk>1 of 6</span>
+                <h2 data-sh>Growth curves</h2>
+                <p class="step-txt" data-st>Asymptotic notation strips away machine constants to compare how algorithms scale: O(log n) stays nearly flat while O(n²) and O(2ⁿ) explode.</p>
+                <div class="story-bar"><i></i></div>
+                <div class="sdots" role="tablist" aria-label="Hero preview steps">
+                  <button type="button" class="sd on" data-sd="0" aria-label="Growth curves"></button>
+                  <button type="button" class="sd" data-sd="1" aria-label="Self-balancing trees"></button>
+                  <button type="button" class="sd" data-sd="2" aria-label="Graph traversal"></button>
+                  <button type="button" class="sd" data-sd="3" aria-label="Minimum spanning trees"></button>
+                  <button type="button" class="sd" data-sd="4" aria-label="Dynamic programming"></button>
+                  <button type="button" class="sd" data-sd="5" aria-label="Hardness and reductions"></button>
+                </div>
+              </div>
+            </div>
+            <div class="hero-visual">
+              <div class="hero-frame">
+                <canvas class="hero-cv" role="img" aria-label="Interactive algorithmic preview cycling through asymptotic growth, AVL rotation, BFS traversal, Kruskal MST, DP matrix chain table, and complexity classes"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <div class="stats" id="home-stats">
+            <div data-reveal="0"><b data-count="4">4</b><span>Syllabus modules</span></div>
+            <div data-reveal="50"><b data-count="25">25</b><span>Topics</span></div>
+            <div data-reveal="100"><b data-count="28">28</b><span>Interactive benches</span></div>
+            <div data-reveal="150"><b data-count="84">84</b><span>Quiz questions</span></div>
+            <div data-reveal="200"><b data-count="40">40</b><span>Flashcards</span></div>
+            <div data-reveal="250"><b data-count="12">12</b><span>MQP problems</span></div>
+          </div>
+
+          <div class="sec-head" data-reveal>
+            <div>
+              <span class="label">Syllabus</span>
+              <h2 class="display">Four modules</h2>
+            </div>
+            <a class="btn sm" href="#cheatsheet">Complexity sheet <span data-ico="right" data-sz="14"></span></a>
+          </div>
+          <div id="home-mods" class="mods"></div>
+
+          <div class="sec-head" data-reveal>
+            <div>
+              <span class="label">Study modes</span>
+              <h2 class="display">Ways to practise</h2>
+            </div>
+          </div>
+          <div class="modes">
+            <a class="mode big" href="#benches" data-reveal="0">
+              <div class="mi"><span data-ico="cpu" data-sz="20"></span></div>
+              <h3>28 custom-input algorithmic benches</h3>
+              <p>Type your own arrays, graphs, edge weights, or matrix dimensions and step forward or backward with live explanations and predict-first Challenge mode. Press Fullscreen Focus when working through long traces.</p>
+              <div class="paradigm-list">
+                <span class="chip ghost">Master theorem</span>
+                <span class="chip ghost">AVL rotations</span>
+                <span class="chip ghost">Union–Find</span>
+                <span class="chip ghost">BFS &amp; DFS</span>
+                <span class="chip ghost">Kosaraju SCC</span>
+                <span class="chip ghost">Strassen</span>
+                <span class="chip ghost">MST &amp; Dijkstra</span>
+                <span class="chip ghost">Matrix Chain DP</span>
+                <span class="chip ghost">N-Queens</span>
+                <span class="chip ghost">TSP B&amp;B</span>
+                <span class="chip ghost">NPC reductions</span>
+                <span class="chip ghost">Rand. Quicksort</span>
+              </div>
+            </a>
+            <a class="mode" href="#mock-test" data-reveal="60">
+              <div class="mi"><span data-ico="cap" data-sz="20"></span></div>
+              <h3>Mock Exam &amp; MQP</h3>
+              <p>KTU 2024 pattern Part A &amp; Part B attempt-first cards with hints, marking schemes, and a 30-minute timed quiz.</p>
+            </a>
+            <a class="mode" href="#flashcards" data-reveal="100">
+              <div class="mi"><span data-ico="layers" data-sz="20"></span></div>
+              <h3>Flashcards</h3>
+              <p>40 flip cards with keyboard shortcuts, shuffle, and mastery tracking persisted across devices.</p>
+            </a>
+            <a class="mode" href="#cheatsheet" data-reveal="140">
+              <div class="mi"><span data-ico="table" data-sz="20"></span></div>
+              <h3>Cheat sheet</h3>
+              <p>Searchable Master Theorem table, full algorithm complexity matrix, and printable reference sheets.</p>
+            </a>
+            <button type="button" class="mode mode-btn" id="home-sync-card" data-reveal="180">
+              <div class="mi"><span data-ico="sync" data-sz="20"></span></div>
+              <h3>Cross-device sync</h3>
+              <p>Export a 1-click transfer URL or JSON snapshot to keep your completed topics and mastered cards anywhere.</p>
+            </button>
+          </div>
+
+          <div class="sec-head" data-reveal>
+            <div>
+              <span class="label">Assessment</span>
+              <h2 class="display">How the course is marked</h2>
+            </div>
+          </div>
+          <div class="exam-grid">
+            <div class="card" data-reveal="0">
+              <span class="label">End semester exam</span>
+              <h4>60 marks · 2 hrs 30 min</h4>
+              <div class="kv"><span>Part A (compulsory)</span><b>8 × 3 = 24 marks</b></div>
+              <div class="kv"><span>Part B (1 of 2 / module)</span><b>4 × 9 = 36 marks</b></div>
+              <p class="card-note">Part A asks two short questions from every module. Part B tests full traces, proofs, and table constructions with up to three sub-parts.</p>
+            </div>
+            <div class="card" data-reveal="60">
+              <span class="label">Continuous internal</span>
+              <h4>40 marks</h4>
+              <div class="kv"><span>Attendance</span><b>5</b></div>
+              <div class="kv"><span>Assignment / tutorial</span><b>10</b></div>
+              <div class="kv"><span>Internal exam 1</span><b>12.5</b></div>
+              <div class="kv"><span>Internal exam 2</span><b>12.5</b></div>
+            </div>
+            <div class="card" data-reveal="120">
+              <span class="label">Recommended study loop</span>
+              <h4>Three steps per topic</h4>
+              <div class="kv"><span>1. Learn tab</span><b>Key points &amp; theory</b></div>
+              <div class="kv"><span>2. Practice tab</span><b>Custom-input bench</b></div>
+              <div class="kv"><span>3. Quick check</span><b>MCQs + mark done</b></div>
+              <p class="card-note">Shortcuts: <kbd>Ctrl K</kbd> search, <kbd>Ctrl B</kbd> sidebar, <kbd>Space</kbd> flip card.</p>
+            </div>
+          </div>
+        </section>

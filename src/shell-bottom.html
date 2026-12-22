@@ -1,38 +1,128 @@
-</div></main>
-<dialog id="search-dialog" class="cmd-dialog">
+        <section class="topic" id="benches" data-mod="0" data-title="Interactive Benches">
+          <div class="topic-hero">
+            <span class="label">Practice labs · PCCST502</span>
+            <h1 class="display">28 interactive <em>benches</em></h1>
+            <p class="lede">Every algorithm in the syllabus as a live stepper you can feed with your own inputs. Open any bench to jump straight to its topic’s Practice tab.</p>
+          </div>
+          <div class="filters" id="bench-filters">
+            <button type="button" class="tab on" data-bf="0">All <span class="ct">28</span></button>
+            <button type="button" class="tab" data-bf="1">Module 1</button>
+            <button type="button" class="tab" data-bf="2">Module 2</button>
+            <button type="button" class="tab" data-bf="3">Module 3</button>
+            <button type="button" class="tab" data-bf="4">Module 4</button>
+          </div>
+          <div class="benches-grid" id="benches-grid"></div>
+        </section>
+
+        <section class="topic" id="flashcards" data-mod="0" data-title="Flashcards">
+          <div class="topic-hero">
+            <span class="label">Active recall · PCCST502</span>
+            <h1 class="display">40 revision <em>flashcards</em></h1>
+            <p class="lede">Click the card or press <kbd>Space</kbd> to flip. Use <kbd>←</kbd> / <kbd>→</kbd> to step and <kbd>M</kbd> to mark a card mastered. Mastery is saved automatically.</p>
+          </div>
+          <div class="filters" id="fc-filters">
+            <button type="button" class="tab on" data-fcf="0">All</button>
+            <button type="button" class="tab" data-fcf="1">Module 1</button>
+            <button type="button" class="tab" data-fcf="2">Module 2</button>
+            <button type="button" class="tab" data-fcf="3">Module 3</button>
+            <button type="button" class="tab" data-fcf="4">Module 4</button>
+            <button type="button" class="tab" id="fc-shuffle"><span data-ico="shuffle" data-sz="14"></span> Shuffle</button>
+            <button type="button" class="tab" id="fc-hide"><span data-ico="eyeOff" data-sz="14"></span> Hide mastered</button>
+          </div>
+          <div class="fc-wrap">
+            <div class="flash" id="flash-card" tabindex="0" role="button" aria-label="Flip flashcard">
+              <div class="fc-in">
+                <div class="fc-face fc-front">
+                  <span class="fc-k" id="fc-meta"></span>
+                  <div class="fc-q" id="fc-q"></div>
+                  <span class="fc-hint mono">Click or press Space to reveal</span>
+                </div>
+                <div class="fc-face fc-back">
+                  <span class="fc-k">Answer</span>
+                  <div class="fc-a" id="fc-a"></div>
+                </div>
+              </div>
+            </div>
+            <div class="fc-ctl">
+              <button type="button" class="btn" id="fc-prev" aria-label="Previous card"><span data-ico="left" data-sz="16"></span></button>
+              <span class="mono subtle fc-count" id="fc-count">1 / 40</span>
+              <button type="button" class="btn" id="fc-mark">Mark mastered</button>
+              <button type="button" class="btn" id="fc-next" aria-label="Next card"><span data-ico="right" data-sz="16"></span></button>
+            </div>
+            <div class="fc-prog-wrap">
+              <div class="prog-bar"><i id="fc-prog-bar"></i></div>
+              <p class="subtle mono" id="fc-mastered-text">0 of 40 mastered</p>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+
+    <footer class="site-footer">
+      <div class="wrap foot-in">
+        <div>
+          <strong><span class="foot-mark">©</span> 2026 SAC LEARN</strong>
+          <span class="foot-sep">·</span>
+          <span>KSU CET Student Assist Cell</span>
+        </div>
+        <div class="foot-ics">
+          <a class="foot-ic" href="https://www.instagram.com/ksu.cet/" target="_blank" rel="noopener noreferrer" aria-label="Instagram" title="Instagram">
+            <span data-ico="insta" data-sz="18"></span>
+          </a>
+          <a class="foot-ic" href="https://sac.ksucet.in/" target="_blank" rel="noopener noreferrer" aria-label="SAC website" title="SAC website">
+            <span data-ico="globe" data-sz="18"></span>
+          </a>
+          <a class="foot-ic" href="https://saclearn.ksucet.in/" target="_blank" rel="noopener noreferrer" aria-label="SAC LEARN" title="SAC LEARN">
+            <span data-ico="book" data-sz="18"></span>
+          </a>
+        </div>
+        <div class="foot-right mono">PCCST502 · Design &amp; Analysis of Algorithms</div>
+      </div>
+    </footer>
+  </main>
+</div>
+
+<dialog id="search-dialog" class="cmd-dialog" aria-label="Search course">
   <div class="cmd-box">
     <div class="cmd-input-wrap">
-      <span class="cmd-icon">🔍</span>
-      <input type="text" id="cmd-search-input" placeholder="Type a topic, module, or algorithm (e.g. Master theorem, Dijkstra, AVL)..." autocomplete="off">
+      <span class="cmd-icon" data-ico="search" data-sz="16"></span>
+      <input type="text" id="cmd-search-input" placeholder="Search topics, benches, flashcards, cheat sheet..." autocomplete="off">
       <kbd id="cmd-esc-btn">ESC</kbd>
     </div>
     <div class="cmd-results" id="cmd-results-list"></div>
   </div>
 </dialog>
 
-<dialog id="sync-dialog" class="sync-modal">
+<dialog id="sync-dialog" class="sync-modal" aria-label="Sync and backup progress">
   <div class="sync-modal-box">
     <div class="sync-modal-head">
-      <h3>Sync &amp; Backup Progress</h3>
-      <button class="btn" id="close-sync-btn" aria-label="Close dialog">✕</button>
+      <div>
+        <span class="label">Progress sync</span>
+        <h3>Sync &amp; Backup</h3>
+      </div>
+      <button type="button" class="icon-btn" id="close-sync-btn" aria-label="Close dialog">
+        <span data-ico="x" data-sz="16"></span>
+      </button>
     </div>
     <div class="sync-modal-body">
       <div class="sync-sec">
-        <label><b>1-Click Transfer Link</b><br><small>Open this link on your phone or another browser to restore your progress.</small></label>
+        <label><strong>1-Click Transfer Link</strong><small>Open this link on your phone or another browser to restore completed topics and mastered flashcards.</small></label>
         <div class="sync-input-row">
           <input type="text" id="sync-url-input" readonly>
-          <button class="btn pri" id="copy-sync-btn">Copy</button>
+          <button type="button" class="btn pri" id="copy-sync-btn"><span data-ico="copy" data-sz="14"></span> Copy</button>
         </div>
       </div>
       <div class="sync-sec">
-        <label><b>File Backup</b><br><small>Export a JSON snapshot or restore an existing backup file.</small></label>
+        <label><strong>File Backup</strong><small>Export a JSON snapshot or restore an existing backup file.</small></label>
         <div class="sync-btn-row">
-          <button class="btn" id="export-file-btn">Download Backup</button>
-          <label class="btn file-btn">Restore Backup<input type="file" id="import-file-input" accept=".json" style="display:none"></label>
+          <button type="button" class="btn" id="export-file-btn"><span data-ico="download" data-sz="14"></span> Download Backup</button>
+          <label class="btn file-btn"><span data-ico="upload" data-sz="14"></span> Restore Backup<input type="file" id="import-file-input" accept=".json" style="display:none"></label>
         </div>
       </div>
       <div class="sync-status" id="sync-status"></div>
     </div>
   </div>
 </dialog>
-</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
